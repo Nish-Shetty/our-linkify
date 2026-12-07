@@ -1,10 +1,7 @@
-const authMiddleware = require("../middleware/auth");
-const Chat = require("../models/chats");
-const Message = require("../models/messages");
+const Chat = require("./chat.model");
+const Message = require("../message/message.model");
 
-const router = require("express").Router();
-
-router.get("/", authMiddleware, async (req, res) => {
+const getChats = async (req, res) => {
   const userId = req.user._id;
 
   const chats = await Chat.find({ participants: userId })
@@ -20,9 +17,9 @@ router.get("/", authMiddleware, async (req, res) => {
     .sort({ updatedAt: -1 });
 
   res.json({ chats });
-});
+};
 
-router.get("/:chatId/messages", authMiddleware, async (req, res) => {
+const getMessages = async (req, res) => {
   const { chatId } = req.params;
 
   let { page = 1, limit = 10 } = req.query;
@@ -41,10 +38,9 @@ router.get("/:chatId/messages", authMiddleware, async (req, res) => {
   const hasPreviousMessages = messages.length === limit ? true : false;
 
   res.json({ messages, hasPreviousMessages, page, limit });
-});
+};
 
-//create chat
-router.post("/createChat", authMiddleware, async (req, res) => {
+const createChat = async (req, res) => {
   const userId = req.user._id;
   const recieverId = req.body.recieverId;
 
@@ -63,9 +59,9 @@ router.post("/createChat", authMiddleware, async (req, res) => {
   }
 
   res.status(201).json(chat);
-});
+};
 
-router.post("/sendMessages", authMiddleware, async (req, res) => {
+const sendMessages = async (req, res) => {
   const userId = req.user._id;
   const { content, chatId } = req.body;
 
@@ -93,10 +89,9 @@ router.post("/sendMessages", authMiddleware, async (req, res) => {
   );
 
   res.status(201).json({ newMessage: populateMessage });
-});
+};
 
-//group create chat
-router.post("/createGroup", authMiddleware, async (req, res) => {
+const createGroupChat = async (req, res) => {
   const userId = req.user._id;
   const { participants, groupName } = req.body;
 
@@ -112,6 +107,11 @@ router.post("/createGroup", authMiddleware, async (req, res) => {
   await chat.save();
 
   res.status(201).json(chat);
-});
-
-module.exports = router;
+};
+module.exports = {
+  getChats,
+  getMessages,
+  createChat,
+  sendMessages,
+  createGroupChat,
+};

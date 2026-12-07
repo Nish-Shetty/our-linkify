@@ -1,14 +1,10 @@
-const express = require("express");
-const User = require("../models/users");
+const User = require("./user.model");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
-const authMiddleware = require("../middleware/auth");
-const router = express.Router();
-const sendEmail = require("../config/amazon-ses");
-const sendSMTPEmail = require("../config/smtp");
-module.exports = router;
+const sendEmail = require("../../config/amazon-ses");
+const sendSMTPEmail = require("../../config/smtp");
 
-router.post("/", async (req, res) => {
+const registerUser = async (req, res) => {
   const { username, email, password } = req.body;
 
   if (!username || !email || !password) {
@@ -59,9 +55,9 @@ router.post("/", async (req, res) => {
   });
 
   return res.status(201).json({ token: accessToken, success: true });
-});
+};
 
-router.post("/login", async (req, res) => {
+const userLogin = async (req, res) => {
   //find user by username
   const { username, password } = req.body;
 
@@ -105,9 +101,9 @@ router.post("/login", async (req, res) => {
   });
 
   res.status(200).json({ token: accessToken, success: true });
-});
+};
 
-router.post("/refresh", async (req, res) => {
+const refreshUserToken = async (req, res) => {
   const userRefreshToken = req.cookies.refreshToken;
 
   if (!userRefreshToken) {
@@ -150,9 +146,9 @@ router.post("/refresh", async (req, res) => {
   });
 
   res.status(200).json({ token: accessToken, success: true });
-});
+};
 
-router.post("/logout", async (req, res) => {
+const userLogout = async (req, res) => {
   const userRefreshToken = req.cookies.refreshToken;
 
   if (!userRefreshToken) {
@@ -188,18 +184,18 @@ router.post("/logout", async (req, res) => {
   });
 
   res.status(200).json({ message: "Logged out successfully", success: true });
-});
+};
 
-router.get("/", authMiddleware, async (req, res) => {
+const getUser = async (req, res) => {
   const user = await User.findById(req.user._id).select("-password");
 
   if (!user)
     return res.status(404).json({ message: "User not found", success: false });
 
   return res.json({ user: user, success: true });
-});
+};
 
-router.post("/request-password-reset", async (req, res) => {
+const requestUserPassword = async (req, res) => {
   const { email } = req.body;
   let user = await User.findOne({ email: email });
 
@@ -227,9 +223,9 @@ router.post("/request-password-reset", async (req, res) => {
     message: "Password reset link is sent to mail....",
     resetToken: resetToken,
   });
-});
+};
 
-router.post("/reset-password", async (req, res) => {
+const resetUserPassword = async (req, res) => {
   const { resetToken, newPassword } = req.body;
   // step1 - verify token
   const decodedUser = jwt.verify(resetToken, process.env.ACCESS_TOKEN_KEY);
@@ -251,9 +247,9 @@ router.post("/reset-password", async (req, res) => {
   await user.save();
 
   return res.json({ message: "Password reset successful." });
-});
+};
 
-router.post("/:userId/follow", authMiddleware, async (req, res) => {
+const followUser = async (req, res) => {
   const userId = req.params.userId;
   const currentUserId = req.user._id;
 
@@ -289,74 +285,64 @@ router.post("/:userId/follow", authMiddleware, async (req, res) => {
       return res.json({ message: "User followed successfully." });
     }
   }
-});
+};
 
-router.post(
-  "/reject-request/:requestorId",
-  authMiddleware,
-  async (req, res) => {
-    const requestorId = req.params.requestorId;
-    const currentUserId = req.user._id;
-    if (requestorId === currentUserId) {
-      return res.status(400).json({ message: "You can't follow yourself" });
-    }
+const rejectFollowRequest = async (req, res) => {
+  const requestorId = req.params.requestorId;
+  const currentUserId = req.user._id;
+  if (requestorId === currentUserId) {
+    return res.status(400).json({ message: "You can't follow yourself" });
+  }
 
-    const requestorUser = await User.findById(requestorId);
-    if (!requestorUser)
-      return res.status(404).json({ message: "User not found" });
+  const requestorUser = await User.findById(requestorId);
+  if (!requestorUser)
+    return res.status(404).json({ message: "User not found" });
 
-    const currentUser = await User.findById(currentUserId);
-    if (!currentUser)
-      return res.status(404).json({ message: "User not found" });
+  const currentUser = await User.findById(currentUserId);
+  if (!currentUser) return res.status(404).json({ message: "User not found" });
 
-    if (!currentUser.followRequests.includes(requestorId)) {
-      return res.status(400).json({ message: "No follow request found!" });
-    }
+  if (!currentUser.followRequests.includes(requestorId)) {
+    return res.status(400).json({ message: "No follow request found!" });
+  }
 
-    const updatedFollowRequests = currentUser.followRequests.filter(
-      (id) => id.toString() !== requestorId,
-    );
-    currentUser.followRequests = updatedFollowRequests;
-    await currentUser.save();
-    return res.json({ message: "Follow Request Rejected." });
-  },
-);
+  const updatedFollowRequests = currentUser.followRequests.filter(
+    (id) => id.toString() !== requestorId,
+  );
+  currentUser.followRequests = updatedFollowRequests;
+  await currentUser.save();
+  return res.json({ message: "Follow Request Rejected." });
+};
 
-router.post(
-  "/accept-request/:requestorId",
-  authMiddleware,
-  async (req, res) => {
-    const requestorId = req.params.requestorId;
-    const currentUserId = req.user._id;
-    if (requestorId === currentUserId) {
-      return res.status(400).json({ message: "You can't follow yourself" });
-    }
+const acceptFollowRequest = async (req, res) => {
+  const requestorId = req.params.requestorId;
+  const currentUserId = req.user._id;
+  if (requestorId === currentUserId) {
+    return res.status(400).json({ message: "You can't follow yourself" });
+  }
 
-    const requestorUser = await User.findById(requestorId);
-    if (!requestorUser)
-      return res.status(404).json({ message: "User not found" });
+  const requestorUser = await User.findById(requestorId);
+  if (!requestorUser)
+    return res.status(404).json({ message: "User not found" });
 
-    const currentUser = await User.findById(currentUserId);
-    if (!currentUser)
-      return res.status(404).json({ message: "User not found" });
+  const currentUser = await User.findById(currentUserId);
+  if (!currentUser) return res.status(404).json({ message: "User not found" });
 
-    if (!currentUser.followRequests.includes(requestorId)) {
-      return res.status(400).json({ message: "No follow request found!" });
-    }
+  if (!currentUser.followRequests.includes(requestorId)) {
+    return res.status(400).json({ message: "No follow request found!" });
+  }
 
-    const updatedFollowRequests = currentUser.followRequests.filter(
-      (id) => id.toString() !== requestorId,
-    );
-    currentUser.followRequests = updatedFollowRequests;
-    currentUser.followers.push(requestorId);
-    requestorUser.following.push(currentUserId);
-    await currentUser.save();
-    await requestorUser.save();
-    return res.json({ message: "Follow Request Accepted." });
-  },
-);
+  const updatedFollowRequests = currentUser.followRequests.filter(
+    (id) => id.toString() !== requestorId,
+  );
+  currentUser.followRequests = updatedFollowRequests;
+  currentUser.followers.push(requestorId);
+  requestorUser.following.push(currentUserId);
+  await currentUser.save();
+  await requestorUser.save();
+  return res.json({ message: "Follow Request Accepted." });
+};
 
-router.get("/:userId/followers", authMiddleware, async (req, res) => {
+const getFollowers = async (req, res) => {
   const requestedUserId = req.params.userId;
   const currentUserId = req.user._id;
 
@@ -381,9 +367,9 @@ router.get("/:userId/followers", authMiddleware, async (req, res) => {
     });
   }
   console.log(requestedUser.length);
-});
+};
 
-router.get("/:userId/following", authMiddleware, async (req, res) => {
+const getFollowing = async (req, res) => {
   const requestedUserId = req.params.userId;
   const currentUserId = req.user._id;
 
@@ -408,9 +394,9 @@ router.get("/:userId/following", authMiddleware, async (req, res) => {
     });
   }
   console.log(requestedUser.length);
-});
+};
 
-router.post("/:userId/unfollow", authMiddleware, async (req, res) => {
+const unfollowUser = async (req, res) => {
   const userToUnfollowId = req.params.userId;
   const currentUserId = req.user._id;
   if (userToUnfollowId === currentUserId) {
@@ -442,7 +428,7 @@ router.post("/:userId/unfollow", authMiddleware, async (req, res) => {
       .status(400)
       .json({ message: `User is not following ${userToUnfollow.username}` });
   }
-});
+};
 
 const generateTokens = (data) => {
   const accessToken = jwt.sign(data, process.env.ACCESS_TOKEN_KEY);
@@ -455,4 +441,20 @@ const generateTokens = (data) => {
   );
 
   return { accessToken, refreshToken };
+};
+
+module.exports = {
+  registerUser,
+  userLogin,
+  refreshUserToken,
+  userLogout,
+  getUser,
+  requestUserPassword,
+  resetUserPassword,
+  followUser,
+  rejectFollowRequest,
+  acceptFollowRequest,
+  getFollowers,
+  getFollowing,
+  unfollowUser,
 };
